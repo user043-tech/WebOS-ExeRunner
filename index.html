@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EXE-Runner</title>
+<style>
+body{margin:0;font-family:system-ui,sans-serif;background:#0f1115;color:#e7eaf0;padding:20px;max-width:560px}
+h2{margin-top:0}
+input,button{font:inherit;padding:10px 14px;border-radius:10px;border:1px solid #2c3240;background:#181b22;color:#e7eaf0}
+button{background:#5b8cff;border:0;color:#fff;cursor:pointer;margin:4px 4px 4px 0}
+button.ghost{background:#2c3240}
+.box{background:#181b22;border:1px solid #2c3240;border-radius:12px;padding:16px;margin-top:14px}
+#msg{margin-top:12px;min-height:20px;color:#8a93a6}
+a{color:#5b8cff}
+</style>
+</head>
+<body>
+<h2>EXE-Runner</h2>
+<p>Startet Windows-Programme auf diesem Server. Nur für dich gedacht, Port bitte privat lassen.</p>
+
+<div class="box">
+  <label>Token (steht im Terminal)<br>
+    <input id="tok" style="width:100%;margin-top:6px" placeholder="Token einfügen">
+  </label>
+</div>
+
+<div class="box">
+  <input type="file" id="file" accept=".exe"><br><br>
+  <button id="go">EXE starten</button>
+  <button class="ghost" id="stop">Alle stoppen</button>
+  <div id="msg"></div>
+</div>
+
+<div class="box">
+  <a id="vnc" target="_blank" rel="noopener">Bildschirm öffnen</a>
+  <div style="color:#8a93a6;font-size:13px;margin-top:6px">Öffnet die Bildschirmansicht in einem neuen Tab.</div>
+</div>
+
+<script>
+const $ = s => document.querySelector(s);
+const tok = () => $("#tok").value.trim();
+const msg = t => $("#msg").textContent = t;
+
+$("#tok").value = localStorage.getItem("runner.token") || "";
+$("#tok").onchange = () => localStorage.setItem("runner.token", tok());
+
+// Bildschirm: in Codespaces ist Port 3100 → 6080 (noVNC), sonst localhost
+const onCodespace = location.hostname.includes("app.github.dev");
+$("#vnc").href = onCodespace
+  ? location.origin.replace("-3100.", "-6080.") + "/vnc.html?autoconnect=1&resize=scale"
+  : "http://localhost:6080/vnc.html?autoconnect=1&resize=scale";
+
+$("#go").onclick = async () => {
+  const f = $("#file").files[0];
+  if (!f) return msg("Bitte zuerst eine EXE auswählen.");
+  if (!confirm(`„${f.name}“ im Runner starten? Nur Programme ausführen, denen du vertraust.`)) return;
+  msg("Wird hochgeladen … Der erste Start dauert oft mehrere Minuten.");
+  try {
+    const r = await fetch("/api/run?name=" + encodeURIComponent(f.name), {
+      method: "POST", headers: {"X-Runner-Token": tok()}, body: f
+    });
+    const d = await r.json().catch(() => ({}));
+    msg(r.ok ? `„${f.name}“ läuft. Öffne „Bildschirm öffnen“, um es zu sehen.` : (d.error || "Fehler " + r.status));
+  } catch(e) { msg("Server nicht erreichbar."); }
+};
+$("#stop").onclick = async () => {
+  try {
+    await fetch("/api/stop", {method: "POST", headers: {"X-Runner-Token": tok()}});
+    msg("Alle Programme gestoppt.");
+  } catch(e) { msg("Server nicht erreichbar."); }
+};
+</script>
+</body>
+</html>
